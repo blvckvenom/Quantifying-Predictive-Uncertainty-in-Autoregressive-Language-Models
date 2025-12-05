@@ -34,57 +34,58 @@ print("1. DATASET: facebook/lama (FACTUAL KNOWLEDGE)")
 print("="*70)
 
 def load_lama_dataset(n_samples=100):
-    """Carga LAMA-TREx desde facebook/lama"""
-    print("\n⏳ Cargando facebook/lama (TREx)...")
+    """Carga LAMA-TREx desde facebook/lama o cae a ejemplos sintéticos si falla."""
+    print("\n[DEBUG] Entrando a load_lama_dataset NUEVA versión")
+    print("⏳ Intentando cargar facebook/lama (config='trex')...")
 
     try:
-        # Intentar cargar directamente
-        lama = load_dataset("facebook/lama", "trex", split="train", trust_remote_code=True)
-        print(f"✅ Cargado exitosamente: {len(lama)} ejemplos")
+        from datasets import load_dataset
 
-        # Explorar estructura
-        print(f"\n📋 Columnas: {lama.column_names}")
-        print(f"\n📄 Ejemplo 1:")
-        sample = lama[0]
-        for key, value in sample.items():
-            print(f"    {key}: {value}")
+        lama = load_dataset("facebook/lama", "trex", split="train")
+        total = len(lama)
+        print(f"[DEBUG] ✅ facebook/lama cargado: {total} ejemplos totales")
 
-        # Convertir a formato del proyecto
+        # Tomar muestra aleatoria de tamaño n_samples (si se pide)
+        if n_samples is not None and n_samples < total:
+            lama = lama.shuffle(seed=42).select(range(n_samples))
+            print(f"[DEBUG] 🎯 Muestra aleatoria tomada: {len(lama)} ejemplos")
+        else:
+            print(f"[DEBUG] 🎯 Usando todos los ejemplos disponibles: {total}")
+
         samples = []
-        for i in range(min(n_samples, len(lama))):
-            item = lama[i]
-            # Crear prompt sin [MASK]
-            if 'masked_sentence' in item:
-                prompt = item['masked_sentence'].replace('[MASK]', '').strip()
-                prompt = ' '.join(prompt.split())  # Limpiar espacios dobles
+        for item in lama:
+            if "masked_sentence" in item:
+                prompt = item["masked_sentence"].replace("[MASK]", "").strip()
+                prompt = " ".join(prompt.split())
             else:
                 prompt = f"{item.get('sub_label', '')} {item.get('predicate_id', '')}"
 
-            samples.append({
-                'prompt': prompt,
-                'answer': item.get('obj_label', ''),
-                'category': 'factual',
-                'source': 'lama-trex',
-                'metadata': {
-                    'predicate': item.get('predicate_id', ''),
-                    'subject': item.get('sub_label', '')
+            samples.append(
+                {
+                    "prompt": prompt,
+                    "answer": item.get("obj_label", ""),
+                    "category": "factual",
+                    "source": "lama-trex",
+                    "metadata": {
+                        "predicate": item.get("predicate_id", ""),
+                        "subject": item.get("sub_label", ""),
+                    },
                 }
-            })
+            )
 
-        print(f"\n✅ Convertidos {len(samples)} ejemplos al formato del proyecto")
-        print(f"\n🔧 Ejemplo convertido:")
-        print(f"    prompt: '{samples[0]['prompt'][:80]}...'")
-        print(f"    answer: '{samples[0]['answer']}'")
-        print(f"    category: '{samples[0]['category']}'")
+        print(f"[DEBUG] ✅ Convertidos {len(samples)} ejemplos al formato del proyecto")
+        if samples:
+            print("[DEBUG] Ejemplo de prompt convertido:")
+            print(f"    prompt: {samples[0]['prompt'][:80]}...")
+            print(f"    answer: {samples[0]['answer']}")
 
         return samples
 
     except Exception as e:
-        print(f"❌ Error al cargar facebook/lama: {e}")
-        print(f"\n💡 Alternativa: Intentando método legacy...")
+        # Si llegas acá, LAMA real falló
+        print(f"[DEBUG] ❌ Error al cargar facebook/lama: {repr(e)}")
+        print("[DEBUG] 💡 Usando fallback sintético tipo LAMA")
 
-        # Fallback: Crear ejemplos sintéticos mejorados basados en LAMA
-        print("⚠️ Usando ejemplos sintéticos basados en estructura LAMA")
         lama_templates = [
             ("The capital of France is", "France", "Paris"),
             ("The capital of Germany is", "Germany", "Berlin"),
@@ -103,18 +104,22 @@ def load_lama_dataset(n_samples=100):
             ("The Sun is a", "Sun", "star"),
         ]
 
+        # Si falla la carga real, usamos sólo estos 15 (por ahora)
         samples = []
         for i, (template, subject, answer) in enumerate(lama_templates[:n_samples]):
-            samples.append({
-                'prompt': template,
-                'answer': answer,
-                'category': 'factual',
-                'source': 'lama-synthetic',
-                'metadata': {'subject': subject}
-            })
+            samples.append(
+                {
+                    "prompt": template,
+                    "answer": answer,
+                    "category": "factual",
+                    "source": "lama-synthetic",
+                    "metadata": {"subject": subject},
+                }
+            )
 
-        print(f"✅ Creados {len(samples)} ejemplos sintéticos tipo LAMA")
+        print(f"[DEBUG] ✅ Fallback sintético: {len(samples)} ejemplos")
         return samples
+
 
 # ==============================================================================
 # 2. GUTENBERG POETRY CORPUS - Para contextos CREATIVOS
